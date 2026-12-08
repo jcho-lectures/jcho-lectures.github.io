@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Damped spring, linked recorder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm physics lab, precise, readable on a lecture projector
+   IDEA: a chart recorder whose pen is tied to the mass: one shared vertical axis
+   PICTURE: hanging spring and mass on the left, its x(t) trace drawn at exactly the same heights on the right
+   COLOUR and TYPE: oxford blue band, white panels, magenta for the mass and its pen; Red Hat Display + Text
+   LAYOUT: controls | stage (apparatus + recorder in one drawing); controls on top below 1000px */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--panel:light-dark(#ffffff,#0f1b3d);--ink:light-dark(#0b1f4b,#e6ebf7);--mute:light-dark(#56638a,#9aa6c4);--line:light-dark(#d5dbe8,#26355f);--band:light-dark(#0b1f4b,#040a1c);--hot:light-dark(#e0115f,#ff4f8f);--cool:light-dark(#2f6fe0,#79a6ff);--soft:light-dark(#f4f6fb,#13224a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--band);color:#fff;padding:12px max(3vw,16px)}
+header div{max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 20px}
+h1{font:700 clamp(22px,2.4vw,28px)/1.1 "Red Hat Display",sans-serif;margin:0}
+header p{margin:0;color:#c9d3ee;font-size:15px}
+.wrap{max-width:1240px;margin:0 auto;display:grid;gap:12px;padding:12px max(3vw,12px) 24px;grid-template-columns:minmax(0,1fr);grid-template-areas:"stg" "ctl";align-items:start}
+#pCtl{grid-area:ctl}#pStg{grid-area:stg}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+h2{font:700 17px/1.2 "Red Hat Display",sans-serif;margin:0}
+h3{font:600 13px/1.2 "Red Hat Text",sans-serif;color:var(--mute);margin:0 0 8px}
+#pCtl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:0 24px}
+#pCtl .grp+.grp{border-left:1px solid var(--line);padding-left:24px}
+#pCtl .cline{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:6px;max-width:620px}button.sm{min-height:34px;font-size:14px;padding:0 10px}
+.case{margin:0;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}.case b{color:var(--ink)}
+.hint{grid-column:1/-1}
+.sli{display:grid;gap:2px;max-width:620px}
+.sli .row{grid-template-columns:150px minmax(0,1fr) 52px;align-items:center;gap:0 14px;margin:0}
+.sli .row label{grid-column:1;grid-row:1}.sli .row input{grid-column:2;grid-row:1;height:36px}.sli .row output{grid-column:3;grid-row:1}
+.tgs{display:grid;gap:6px}.tgs .tg{min-height:38px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button,select{font:600 15px "Red Hat Text",sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--cool)}button:disabled{cursor:default;opacity:.45}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--cool);outline-offset:2px}
+button.go{background:var(--hot);border-color:var(--hot);color:#fff;min-width:92px}
+.sp{display:flex;gap:8px;align-items:center;color:var(--mute);font-size:14px;margin-top:10px}
+.row{display:grid;grid-template-columns:1fr auto;gap:0 10px;margin-bottom:8px}
+.row label{font-weight:600;font-size:15px}.row output{font-variant-numeric:tabular-nums;color:var(--hot);font-weight:600;text-align:right;white-space:nowrap}
+.row input{grid-column:1/-1;width:100%;height:32px;accent-color:var(--hot)}
+.tg{text-align:left;width:100%}
+.tg[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.tg::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid currentColor;margin-right:10px;vertical-align:-1px}
+.tg[aria-pressed=true]::before{background:currentColor}
+.hint{font-size:13px;color:var(--mute);margin:12px 0 0}
+.shead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.stage{overflow-x:auto}
+.stage svg{width:100%;min-width:620px;height:auto;max-height:max(340px,calc(100vh - 480px));display:block;touch-action:none}
+#mass{cursor:grab}#mass:active{cursor:grabbing}
+#rec{transition:opacity .2s}.recoff #rec{opacity:.4;filter:grayscale(1)}
+.recoff #live{display:none}
+.noforce #arr,.noforce .forces{display:none}
+.foot{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:start;justify-content:space-between;margin-top:8px}
+.forces{display:grid;grid-template-columns:auto auto;gap:3px 14px;margin:0;font-size:14px;font-variant-numeric:tabular-nums}
+.forces dt i{display:inline-block;width:14px;height:4px;border-radius:2px;background:var(--c);vertical-align:middle;margin-right:7px}
+.forces dd{margin:0;text-align:right;font-weight:600;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--mute)}
+.legend span::before{content:"";display:inline-block;width:18px;height:3px;border-radius:2px;background:var(--c);vertical-align:middle;margin-right:6px}
+.recoff .legend{visibility:hidden}
+@media(max-width:820px){#pCtl{display:block}#pCtl .grp+.grp{border-left:0;padding-left:0;border-top:1px solid var(--line);margin-top:14px;padding-top:14px}}
+</style></head><body class="noforce recoff">
+<header><div><h1>Damped mass on a spring, with a linked recorder</h1><p>The mass moves through a liquid that resists its motion with force −c x′. The recorder pen sits at exactly the height of the mass.</p></div></header>
+<main class="wrap">
+ <section class="panel" id="pStg">
+  <div class="shead"><h2>Apparatus and recorder</h2><div class="btns"><button id="keep" title="Keep this curve on the recorder for comparison">Keep curve</button><button id="clear">Clear kept</button></div></div>
+  <div class="stage">
+   <svg id="rig" viewBox="0 0 900 480" role="img" aria-label="Mass hanging from a spring, with a recorder drawing its height against time">
+    <defs><pattern id="hat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="currentColor" stroke-width="2" opacity=".35"/></pattern></defs>
+    <g id="rec">
+     <rect x="310" y="26" width="560" height="420" rx="8" fill="var(--soft)" stroke="var(--line)"/>
+     <g id="tgrid" font-size="12"></g>
+     <text x="590" y="474" text-anchor="middle" font-size="12" fill="currentColor" opacity=".7">time t (s)</text>
+     <text id="roff" x="590" y="236" text-anchor="middle" font-size="18" font-weight="600" fill="currentColor" opacity=".6">Recorder off</text>
+    </g>
+    <g id="lines" font-size="11"></g>
+    <rect x="20" y="6" width="200" height="14" fill="url(#hat)"/><line x1="20" y1="20" x2="220" y2="20" stroke="currentColor" stroke-width="2.5"/>
+    <g id="live"><g id="ghosts" fill="none" stroke-width="2"></g>
+     <polyline id="trace" fill="none" stroke="var(--hot)" stroke-width="3" stroke-linejoin="round"/>
+     <line id="conn" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 5" stroke-linecap="round" opacity=".7"/>
+     <circle id="pen" r="6" fill="var(--hot)"/></g>
+    <g id="tank"><rect id="liq" rx="10" fill="var(--cool)"/><rect id="tkw" rx="10" fill="none" stroke="currentColor" stroke-width="2" opacity=".55"/><text id="tkl" font-size="13" fill="currentColor">c</text></g>
+    <polyline id="spr" fill="none" stroke="currentColor" stroke-linejoin="round" points=""/>
+    <text x="132" y="60" font-size="13" fill="currentColor">k</text>
+    <g id="mass" tabindex="0" aria-label="Mass: drag up or down, or use the arrow keys, to set the starting position"><rect id="mr" rx="6" fill="var(--hot)"/><text id="mt" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">m</text></g>
+    <g id="arr"></g>
+    <text id="xr" x="290" y="474" text-anchor="end" font-size="14" fill="currentColor"></text>
+    <text x="8" y="474" font-size="12" fill="currentColor" opacity=".7">+x points down ↓</text>
+   </svg>
+  </div>
+  <div class="foot">
+   <dl class="forces">
+    <dt><i style="--c:var(--cool)"></i>Gravity mg</dt><dd id="fg"></dd>
+    <dt><i style="--c:var(--ink)"></i>Spring −k(s + x)</dt><dd id="fs"></dd>
+    <dt><i style="--c:#7b5cf0"></i>Damping −c x′</dt><dd id="fd"></dd>
+    <dt><b><i style="--c:var(--hot)"></i>Net = −kx − c x′</b></dt><dd id="fn"></dd>
+   </dl>
+   <div class="legend" id="legend"></div>
+  </div>
+ </section>
+ <section class="panel" id="pCtl" aria-label="Controls">
+  <div class="grp">
+   <h3>Run</h3>
+   <div class="btns"><button class="go" id="play">Play</button><button id="reset">Reset</button></div>
+   <label class="sp" for="speed">Speed <select id="speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+  </div>
+  <div class="grp">
+   <h3>Parameters</h3>
+   <div class="sli">
+    <div class="row"><label for="m">Mass m</label><output id="om"></output><input type="range" id="m" min=".5" max="1" step=".05"></div>
+    <div class="row"><label for="k">Spring constant k</label><output id="ok"></output><input type="range" id="k" min="6" max="22" step=".5"></div>
+    <div class="row"><label for="c">Damping c</label><output id="oc"></output><input type="range" id="c" min="0" max="16" step=".05"></div>
+    <div class="row"><label for="x0">Start x(0)</label><output id="ox0"></output><input type="range" id="x0" min="-.4" max=".4" step=".01"></div>
+   </div>
+   <div class="cline"><p class="case" id="case"></p><button id="crit" class="sm">Set c to critical</button></div>
+  </div>
+  <div class="grp">
+   <h3>Show</h3>
+   <div class="tgs"><button class="tg" id="tForce" aria-pressed="false">Force arrows</button><button class="tg" id="tRec" aria-pressed="false">Recorder</button></div>
+  </div>
+  <p class="hint">Units: kg, N/m, kg/s, m. The mass starts from rest. Changing a value resets the run. Space bar plays or pauses.</p>
+ </section>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const P={m:.5,k:10,c:.4,x0:.2};
+const S={t:0,x:.2,v:0,run:false,speed:1,trace:[],ghosts:[],drag:false,last:0};
+const V={force:false,rec:false};
+const A={};const T=20,NT=70,SC=160,G=9.8,CX=110,TX0=62,TX1=158,RX0=310,RX1=870;
+const GC=['#2f9e8f','#7b5cf0','#d08a00','#3b7be8','#8a94ad'];
+const f=(n,d=2)=>{if(Math.abs(n)<5e-13)n=0;return n.toFixed(d).replace('-','−')};
+const sEq=()=>P.m*G/P.k,clampX=x=>Math.max(-.4,Math.min(.4,x)),mh=()=>(48+16*Math.sqrt(P.m))*.72;
+const cEq=()=>NT+mh()/2+sEq()*SC;           /* screen height of the mass centre at equilibrium */
+const yOf=x=>cEq()+x*SC;                      /* screen height of the mass centre at displacement x */
+const dec=id=>id==='k'?1:2;
+const names={none:'undamped',under:'underdamped',crit:'critically damped',over:'overdamped'};
+function analyze(){
+ const {m,k,c,x0}=P,d=c*c-4*m*k,al=-c/(2*m);A.w=Math.sqrt(k/m);A.cc=2*Math.sqrt(m*k);A.al=al;
+ A.type=c===0?'none':Math.abs(d)<=1e-9*4*m*k?'crit':d<0?'under':'over';
+ if(A.type==='none'||A.type==='under'){A.be=Math.sqrt(Math.max(-d,0))/(2*m);A.C1=x0;A.C2=-al*x0/A.be}
+ else if(A.type==='crit'){A.C1=x0;A.C2=-al*x0}
+ else{const q=Math.sqrt(d)/(2*m);A.r1=al+q;A.r2=al-q;A.C2=-A.r1*x0/(A.r2-A.r1);A.C1=x0-A.C2}
+}
+function state(t){
+ const {type,al,C1,C2}=A;
+ if(type==='none'||type==='under'){const e=Math.exp(al*t),co=Math.cos(A.be*t),si=Math.sin(A.be*t),x=e*(C1*co+C2*si);return [x,al*x+e*A.be*(-C1*si+C2*co)]}
+ if(type==='crit'){const e=Math.exp(al*t),x=(C1+C2*t)*e;return [x,C2*e+al*x]}
+ const e1=Math.exp(A.r1*t),e2=Math.exp(A.r2*t);return [C1*e1+C2*e2,C1*A.r1*e1+C2*A.r2*e2];
+}
+function caseLine(){$('case').innerHTML=`Critical damping 2√(mk) = ${f(A.cc)}. ζ = c / 2√(mk) = ${f(P.c/A.cc,3)}: <b>${names[A.type]}</b>`+(A.type==='under'?`, quasi-period ${f(2*Math.PI/A.be)} s`:A.type==='none'?`, period ${f(2*Math.PI/A.w)} s`:'')}
+function syncSliders(){for(const id of ['m','k','c','x0']){$(id).value=P[id];$('o'+id).textContent=f(P[id],dec(id))}}
+function restart(){analyze();caseLine();S.t=0;[S.x,S.v]=state(0);S.trace=[[0,S.x]];drawStatic();drawRig()}
+const win=()=>{const t1=Math.max(T,S.t);return [t1-T,t1]};
+const X=(t,t0)=>RX0+(t-t0)/T*(RX1-RX0);
+function drawStatic(){
+ const cE=cEq();let L='';
+ for(let i=-4;i<=4;i++){const y=cE+i*.1*SC;if(y<34)continue;const big=i%2===0;
+  L+=`<line x1="8" x2="${big?17:13}" y1="${y}" y2="${y}" stroke="currentColor" opacity=".7"/>`+(big?`<text x="19" y="${y+4}" fill="currentColor" opacity=".75">${i?f(i/10,1):'0'}</text>`:'');
+  if(y>28&&y<444)L+=`<line x1="${RX0}" x2="${RX1}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="${big?1.2:.6}"/>`+(big?`<text x="${RX1+6}" y="${y+4}" fill="currentColor" opacity=".75">${i?f(i/10,1):'0'}</text>`:'');}
+ L+=`<text x="8" y="${cE+.4*SC+20}" fill="currentColor" opacity=".75">x (m)</text>`;
+ L+=`<line x1="40" x2="${RX1}" y1="${cE}" y2="${cE}" stroke="var(--cool)" stroke-dasharray="5 5" stroke-width="1.5"/><text x="162" y="${cE+(P.x0*SC>0&&P.x0*SC<20?-5:15)}" fill="var(--cool)" font-size="12">equilibrium</text>`;
+ const cS=cE+P.x0*SC;
+ if(Math.abs(P.x0*SC)>=2)L+=`<line x1="40" x2="${RX1}" y1="${cS}" y2="${cS}" stroke="var(--hot)" stroke-dasharray="1.5 4" stroke-linecap="round" stroke-width="2"/><text x="162" y="${cS+(P.x0<0?-5:15)}" fill="var(--hot)" font-size="12">start</text>`;
+ $('lines').innerHTML=L;
+}
+function drawRig(){
+ const s=sEq(),w=48+16*Math.sqrt(P.m),h=mh(),cy=yOf(S.x),top=cy-h/2;
+ const mr=$('mr');mr.setAttribute('x',CX-w/2);mr.setAttribute('y',top);mr.setAttribute('width',w);mr.setAttribute('height',h);
+ $('mt').setAttribute('x',CX);$('mt').setAttribute('y',cy+6);
+ const y0=20,y1=top,n=14,amp=14,pts=[[CX,y0],[CX,y0+10]];
+ for(let i=1;i<=n;i++)pts.push([CX+(i%2?amp:-amp),y0+10+(y1-y0-20)*(i-.5)/n]);
+ pts.push([CX,y1-10],[CX,y1]);
+ {const cE=cEq(),hh=mh()/2,yt=cE-.4*SC-hh-8,yb=cE+.4*SC+hh+8,on=P.c>0;
+  for(const id of ['liq','tkw']){const r=$(id);r.setAttribute('x',TX0);r.setAttribute('width',TX1-TX0);r.setAttribute('y',id==='liq'?yt+6:yt);r.setAttribute('height',id==='liq'?yb-yt-6:yb-yt)}
+  $('liq').setAttribute('opacity',on?.08+.32*Math.min(1,P.c/16):0);$('tank').style.display=on?'':'none';
+  $('tkl').setAttribute('x',TX1-16);$('tkl').setAttribute('y',yb-10);}
+ $('spr').setAttribute('points',pts.map(p=>p.join(',')).join(' '));$('spr').setAttribute('stroke-width',1.4+P.k/7);
+ $('xr').textContent=`x = ${f(S.x)} m`;
+ const Fg=P.m*G,Fs=-P.k*(s+S.x),Fd=-P.c*S.v,Fn=Fg+Fs+Fd;
+ const sc=95/(Fg+P.k*.5),room=dy=>dy<0?Math.max(dy,18-cy):Math.min(dy,446-cy);
+ const arrow=(ax,F,c,wd)=>{const dy=room(F*sc);if(Math.abs(dy)<3)return `<circle cx="${ax}" cy="${cy}" r="2.5" fill="${c}"/>`;const sg=Math.sign(dy),tip=cy+dy,hd=Math.min(8,Math.abs(dy));
+  return `<line x1="${ax}" y1="${cy}" x2="${ax}" y2="${tip-sg*hd}" stroke="${c}" stroke-width="${wd}" stroke-linecap="round"/><polygon points="${ax-5.5},${tip-sg*hd} ${ax+5.5},${tip-sg*hd} ${ax},${tip}" fill="${c}"/>`};
+ $('arr').innerHTML=arrow(216,Fg,'var(--cool)',3)+arrow(239,Fs,'currentColor',3)+(P.c>0?arrow(262,Fd,'#7b5cf0',3):'')+arrow(285,Fn,'var(--hot)',4.5);
+ const dir=F=>Math.abs(F)<.005?'0':`${f(Math.abs(F))} ${F>0?'↓':'↑'}`;
+ $('fg').textContent=dir(Fg);$('fs').textContent=dir(Fs);$('fn').textContent=dir(Fn);$('fd').textContent=dir(Fd);
+}
+function drawRec(){
+ const [t0,t1]=win();let g='';
+ for(let t=Math.ceil(t0/2)*2;t<=t1+1e-9;t+=2){const x=X(t,t0);g+=`<line x1="${x}" x2="${x}" y1="26" y2="446" stroke="var(--line)"/><text x="${x}" y="462" text-anchor="middle" fill="currentColor" opacity=".7">${t}</text>`}
+ $('tgrid').innerHTML=g;
+ $('roff').style.display=V.rec?'none':'';
+ if(!V.rec)return;
+ const cE=cEq(),poly=pts=>{let o='';for(const [t,x] of pts)if(t>=t0)o+=`${X(t,t0).toFixed(1)},${(cE+x*SC).toFixed(1)} `;return o};
+ $('ghosts').innerHTML=S.ghosts.map(q=>`<polyline points="${poly(q.pts)}" stroke="${q.c}"/>`).join('');
+ $('trace').setAttribute('points',poly(S.trace));
+ const px=X(S.t,t0),py=yOf(S.x),w=48+16*Math.sqrt(P.m);
+ $('pen').setAttribute('cx',px);$('pen').setAttribute('cy',py);
+ const c=$('conn');c.setAttribute('x1',CX+w/2+4);c.setAttribute('x2',px-8);c.setAttribute('y1',py);c.setAttribute('y2',py);
+}
+const lab=()=>`${names[A.type]}: m = ${f(P.m)}, k = ${f(P.k,1)}, c = ${f(P.c)}`;
+function legend(){$('legend').innerHTML=`<span style="--c:var(--hot)">Current: ${lab()}</span>`+S.ghosts.map(q=>`<span style="--c:${q.c}">${q.label}</span>`).join('')}
+function frame(now){
+ const dt=Math.min(.05,(now-(S.last||now))/1000)*S.speed;S.last=now;
+ if(S.run&&!S.drag){S.t+=dt;[S.x,S.v]=state(S.t);S.trace.push([S.t,S.x]);if(S.trace.length>9000)S.trace.splice(0,1000);drawRig()}
+ drawRec();requestAnimationFrame(frame);
+}
+function setRun(v){S.run=v;$('play').textContent=v?'Pause':'Play'}
+function layout(){
+ document.body.classList.toggle('noforce',!V.force);document.body.classList.toggle('recoff',!V.rec);
+ $('keep').disabled=$('clear').disabled=!V.rec;
+ $('tForce').setAttribute('aria-pressed',V.force);$('tRec').setAttribute('aria-pressed',V.rec);
+}
+for(const id of ['m','k','c','x0'])$(id).addEventListener('input',e=>{P[id]=+e.target.value;P.x0=clampX(P.x0);$('o'+id).textContent=f(P[id],dec(id));restart();legend()});
+$('crit').onclick=()=>{P.c=2*Math.sqrt(P.m*P.k);$('c').value=P.c;$('oc').textContent=f(P.c);restart();legend()};
+$('play').onclick=()=>setRun(!S.run);
+$('reset').onclick=()=>{restart();setRun(false)};
+$('keep').onclick=()=>{if(S.trace.length<2)return;S.ghosts.push({pts:S.trace.slice(),c:GC[S.ghosts.length%GC.length],label:lab()});if(S.ghosts.length>5)S.ghosts.shift();restart();setRun(false);legend()};
+$('clear').onclick=()=>{S.ghosts=[];legend()};
+$('speed').onchange=e=>S.speed=+e.target.value;
+$('tForce').onclick=()=>{V.force=!V.force;layout()};
+$('tRec').onclick=()=>{V.rec=!V.rec;layout()};
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|SELECT|BUTTON/.test(e.target.tagName)){e.preventDefault();setRun(!S.run)}});
+const svg=$('rig'),toX=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());return clampX(Math.round((q.y-cEq())/SC*100)/100)};
+$('mass').addEventListener('pointerdown',e=>{S.drag=true;$('mass').setPointerCapture(e.pointerId);e.preventDefault()});
+$('mass').addEventListener('pointermove',e=>{if(!S.drag)return;P.x0=toX(e);syncSliders();restart()});
+const up=()=>{if(!S.drag)return;S.drag=false;restart();setRun(true);legend()};
+$('mass').addEventListener('pointerup',up);$('mass').addEventListener('pointercancel',up);
+$('mass').addEventListener('keydown',e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();P.x0=clampX(+(P.x0+(e.key==='ArrowDown'?.02:-.02)).toFixed(2));syncSliders();restart();legend()}});
+layout();syncSliders();restart();legend();requestAnimationFrame(frame);
+}
+</script>
+</body></html>
